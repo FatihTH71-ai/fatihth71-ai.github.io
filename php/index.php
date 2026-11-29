@@ -859,7 +859,7 @@ try {
 
     json_response(['error' => ['code' => 'NOT_FOUND', 'message' => 'The requested API route was not found.']], 404);
 } catch (ApiException $e) {
-    json_response(['error' => ['code' => $e->code, 'message' => $e->getMessage()]], $e->status);
+    json_response(['error' => ['code' => $e->apiCode, 'message' => $e->getMessage()]], $e->status);
 } catch (PDOException $e) {
     $codes = ['HY000', '2002', '1044', '1045'];
     json_response(['error' => ['code' => 'DATABASE_UNAVAILABLE', 'message' => 'The database connection failed. Check the MySQL configuration.']], 503);

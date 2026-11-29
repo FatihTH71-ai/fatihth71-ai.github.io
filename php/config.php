@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-$env = [];
+$GLOBALS['internspace_env'] = [];
 $envFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env';
 if (is_file($envFile)) {
     foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
@@ -10,15 +10,19 @@ if (is_file($envFile)) {
         if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) continue;
         [$key, $value] = array_map('trim', explode('=', $line, 2));
         $value = trim($value, "\"'");
-        $env[$key] = $value;
+        $GLOBALS['internspace_env'][$key] = $value;
         if (!array_key_exists($key, $_ENV)) $_ENV[$key] = $value;
     }
 }
 
-function env_value(string $key, mixed $default = null): mixed {
-    global $env;
-    $value = $env[$key] ?? getenv($key);
-    return $value === false || $value === '' || $value === null ? $default : $value;
+if (!function_exists('env_value')) {
+    function env_value(string $key, mixed $default = null): mixed {
+        $value = getenv($key);
+        if ($value === false || $value === '') {
+            $value = $GLOBALS['internspace_env'][$key] ?? $_ENV[$key] ?? null;
+        }
+        return $value === false || $value === '' || $value === null ? $default : $value;
+    }
 }
 
 return [

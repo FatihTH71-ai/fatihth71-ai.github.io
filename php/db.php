@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-function db(PDO $override = null): PDO {
+function db(?PDO $override = null): PDO {
     static $pdo;
     if ($override) {
         $pdo = $override;

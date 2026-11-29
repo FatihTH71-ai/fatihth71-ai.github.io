@@ -5,7 +5,7 @@ declare(strict_types=1);
 class ApiException extends RuntimeException {
     public function __construct(
         public int $status,
-        public string $code,
+        public string $apiCode,
         string $message
     ) {
         parent::__construct($message);
