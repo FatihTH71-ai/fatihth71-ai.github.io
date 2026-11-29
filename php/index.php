@@ -297,7 +297,9 @@ try {
         $stmt->execute([$user['id']]); $candidate = array_map(fn($r) => mb_strtolower($r['name']), $stmt->fetchAll());
         $mapped = [];
         foreach ($projects as $row) {
-            $project = map_project($row); $required = array_map('mb_strtolower', project_skills($pdo, $project['id']));
+            $project = map_project($row);
+            $project['skillsRequired'] = project_skills($pdo, $project['id']);
+            $required = array_map('mb_strtolower', $project['skillsRequired']);
             $matches = count(array_intersect($required, $candidate));
             $project['skillMatchPercent'] = count($required) ? (int) round($matches / count($required) * 100) : 100;
             $mapped[] = $project;
