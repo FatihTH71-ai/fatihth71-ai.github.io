@@ -741,14 +741,24 @@ try {
         ]);
         $body = curl_exec($curl);
         $httpStatus = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($curl);
         curl_close($curl);
         if ($body === false || $httpStatus >= 400) {
             $pdo->prepare("UPDATE transactions SET status = 'rejected' WHERE id = ? AND status = 'pending'")->execute([$orderId]);
-            api_error(502, 'MIDTRANS_CHECKOUT_FAILED', 'Midtrans could not create the checkout.');
+            if ($body === false) {
+                error_log('Midtrans checkout connection failed: ' . $curlError);
+                api_error(502, 'MIDTRANS_CONNECTION_FAILED', 'Could not connect to Midtrans. Check network access and PHP cURL/TLS configuration.');
+            }
+            error_log('Midtrans checkout was rejected with HTTP ' . $httpStatus . '.');
+            if ($httpStatus === 401) {
+                api_error(502, 'MIDTRANS_UNAUTHORIZED', 'Midtrans rejected the Server Key. Confirm it is an active sandbox Server Key paired with the sandbox Client Key.');
+            }
+            api_error(502, 'MIDTRANS_CHECKOUT_FAILED', "Midtrans rejected the checkout request (HTTP {$httpStatus}). Check the sandbox account configuration.");
         }
         $snap = json_decode((string) $body, true);
         if (empty($snap['token'])) api_error(502, 'MIDTRANS_CHECKOUT_FAILED', 'Midtrans did not return a checkout token.');
         $snapJsUrl = $isProduction ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js';
+        $snapJsUrl .= '?client-key=' . urlencode($clientKey);
         json_response(['token' => $snap['token'], 'orderId' => $orderId, 'amount' => $plan['amount'], 'snapJsUrl' => $snapJsUrl], 201);
     }
 
