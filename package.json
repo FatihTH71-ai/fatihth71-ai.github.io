@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "dev:api": "tsx watch server/index.ts",
+    "dev:php": "php -S 127.0.0.1:8000 php/router.php",
+    "migrate:php": "php php/migrate.php",
     "start:api": "tsx server/index.ts",
     "migrate": "tsx server/migrate.ts",
     "seed:admin": "tsx server/seed-admin.ts",
