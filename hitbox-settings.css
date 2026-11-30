@@ -1,0 +1,207 @@
+/* Settings drawer + clean mode. Loaded after hitbox-gamepad.css. */
+
+body {
+	--panel-bg: #ffffff;
+	--panel-fg: #111111;
+	--panel-line: #c4c4c4;
+	--panel-muted: #5c5c5c;
+	--panel-chip: #e8e8e8;
+	--panel-accent: #aa0000;
+}
+
+body.dark {
+	--panel-bg: #1b1b1b;
+	--panel-fg: #f0f0f0;
+	--panel-line: #3a3a3a;
+	--panel-muted: #a0a0a0;
+	--panel-chip: #2c2c2c;
+	--panel-accent: #ff5a5a;
+}
+
+/* Scale the (vmin based) layout. The value is set from JS: auto-fit or manual. */
+.buttons {
+	transform: scale(var(--layout-scale, 1));
+	transform-origin: 0 0;
+	margin-bottom: calc((var(--layout-scale, 1) - 1) * 44vmin);
+}
+
+.controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5em;
+}
+
+#settings {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 10;
+	width: min(36rem, 100vw);
+	overflow-y: auto;
+	padding: 1rem 1.25rem 2rem;
+	box-sizing: border-box;
+	background: var(--panel-bg);
+	color: var(--panel-fg);
+	border-left: 1px solid var(--panel-line);
+	font-size: .9rem;
+	line-height: 1.4;
+}
+
+#settings[hidden] {
+	display: none;
+}
+
+#settings h2 {
+	margin: 0;
+	font-size: 1.15rem;
+}
+
+#settings h3 {
+	margin: 1.5rem 0 .5rem;
+	font-size: 1rem;
+}
+
+#settings label {
+	display: block;
+	margin: .6rem 0 .25rem;
+}
+
+#settings label.check {
+	display: flex;
+	align-items: center;
+	gap: .5em;
+}
+
+#settings select,
+#settings textarea {
+	width: 100%;
+	box-sizing: border-box;
+	font: inherit;
+}
+
+#settings textarea {
+	font-family: ui-monospace, Consolas, monospace;
+	font-size: .8rem;
+}
+
+#settings input[type="range"] {
+	width: 100%;
+}
+
+#settings button,
+#settings-toggle {
+	font: inherit;
+	padding: .25em .7em;
+	border: 1px solid var(--panel-line);
+	border-radius: 4px;
+	background: var(--panel-chip);
+	color: var(--panel-fg);
+	cursor: pointer;
+}
+
+#settings-toggle {
+	--panel-line: #888;
+	--panel-chip: transparent;
+	--panel-fg: inherit;
+}
+
+#settings button:disabled {
+	opacity: .45;
+	cursor: not-allowed;
+}
+
+#settings button:focus-visible,
+#settings-toggle:focus-visible,
+#settings select:focus-visible,
+#settings input:focus-visible,
+#settings textarea:focus-visible {
+	outline: 2px solid var(--panel-accent);
+	outline-offset: 2px;
+}
+
+.settings-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+}
+
+.status {
+	min-height: 1.4em;
+	margin: .5rem 0 0;
+	font-weight: bold;
+}
+
+.muted {
+	color: var(--panel-muted);
+}
+
+.row-actions {
+	display: inline-flex;
+	gap: .3em;
+	margin-left: .6em;
+	vertical-align: middle;
+}
+
+.row-actions.wrap {
+	display: flex;
+	flex-wrap: wrap;
+	margin: .6rem 0 0;
+}
+
+.table-wrap {
+	overflow-x: auto;
+}
+
+#settings table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+#settings th,
+#settings td {
+	padding: .35em .5em;
+	border-bottom: 1px solid var(--panel-line);
+	text-align: left;
+	vertical-align: middle;
+}
+
+#settings th[scope="row"] {
+	font-weight: normal;
+}
+
+#settings thead th {
+	font-weight: bold;
+}
+
+kbd {
+	display: inline-block;
+	min-width: 1.4em;
+	margin-right: .25em;
+	padding: .1em .45em;
+	border: 1px solid var(--panel-line);
+	border-radius: 4px;
+	background: var(--panel-chip);
+	font: inherit;
+	text-align: center;
+}
+
+/* ?clean in the URL: only the buttons, for OBS or window capture. The hotkeys
+   still work (F2 opens settings). */
+body.clean,
+body.clean.dark {
+	background: transparent;
+}
+
+body.clean > h1,
+body.clean > h2,
+body.clean > .controls {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	body {
+		transition: none;
+	}
+}
