@@ -6,14 +6,13 @@ import alexAvatar from '../../assets/figma-admin/validations/submitter-alex.jpeg
 import adminAvatar from '../../assets/figma-admin/validations/admin-avatar.jpeg';
 import projectIcon from '../../assets/figma-admin/validations/project.svg';
 import companyIcon from '../../assets/figma-admin/validations/company.svg';
-import personIcon from '../../assets/figma-admin/validations/person.svg';
 import studentIcon from '../../assets/figma-admin/validations/student.svg';
 import previousIcon from '../../assets/figma-admin/validations/previous.svg';
 import nextIcon from '../../assets/figma-admin/validations/next.svg';
 import bellIcon from '../../assets/figma-admin/validations/bell.svg';
 import { AdminSidebar } from './AdminSidebar';
 
-type ValidationType = 'project' | 'company' | 'student' | 'payment';
+type ValidationType = 'project' | 'company' | 'student';
 type ValidationDecision = 'approve' | 'reject';
 
 interface AdminValidation {
@@ -26,8 +25,6 @@ interface AdminValidation {
   submitterDetail: string;
   imageUrl: string | null;
   attachmentUrl: string | null;
-  amount: number | null;
-  method: string | null;
   submittedAt: string;
 }
 
@@ -45,14 +42,12 @@ const rowIcons: Record<ValidationType, string> = {
   project: projectIcon,
   company: companyIcon,
   student: studentIcon,
-  payment: studentIcon,
 };
 
 const rowIconBackgrounds: Record<ValidationType, string> = {
   project: 'bg-[rgba(0,95,159,0.1)]',
   company: 'bg-[rgba(8,99,150,0.1)]',
   student: 'bg-[rgba(85,93,99,0.1)]',
-  payment: 'bg-[rgba(85,93,99,0.1)]',
 };
 
 const dateLabel = (value: string) =>
@@ -68,7 +63,6 @@ export const AdminValidationsPage: React.FC = () => {
     setCurrentView,
     approveProject,
     rejectProject,
-    reviewTransaction,
   } = useApp();
   const [validations, setValidations] = useState<AdminValidation[]>([]);
   const [activePage, setActivePage] = useState(1);
@@ -106,8 +100,6 @@ export const AdminValidationsPage: React.FC = () => {
       if (item.type === 'project') {
         if (decision === 'approve') await approveProject(item.id);
         else await rejectProject(item.id);
-      } else if (item.type === 'payment') {
-        await reviewTransaction(item.id, decision === 'approve' ? 'verified' : 'rejected');
       } else {
         await apiJson(
           `/admin/validations/${item.type}/${encodeURIComponent(item.id)}`,
@@ -135,8 +127,7 @@ export const AdminValidationsPage: React.FC = () => {
   const submitterImage = (item: AdminValidation) => {
     if (item.imageUrl) return item.imageUrl;
     if (item.type === 'project' || item.type === 'company') return companyLogo;
-    if (item.type === 'student') return alexAvatar;
-    return personIcon;
+    return alexAvatar;
   };
 
   const showingFrom = total === 0 ? 0 : (activePage - 1) * PAGE_SIZE + 1;
@@ -171,7 +162,7 @@ export const AdminValidationsPage: React.FC = () => {
         <div className="mx-auto flex max-w-[1280px] flex-col gap-8">
           <div>
             <h1 className="text-[32px] font-semibold leading-[1.4] tracking-[-0.01em]">Administration Control</h1>
-            <p className="text-base leading-[1.6] text-[#404751]">Approve submitted projects, payments, and user profiles from companies and students.</p>
+            <p className="text-base leading-[1.6] text-[#404751]">Approve submitted projects and registration profiles from companies and students.</p>
           </div>
 
           {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
@@ -189,7 +180,7 @@ export const AdminValidationsPage: React.FC = () => {
             ) : validations.length === 0 ? (
               <div className="px-6 py-14 text-center">
                 <h2 className="text-lg font-semibold">No pending validations</h2>
-                <p className="mt-2 text-sm text-[#707882]">New project, payment, company, and student reviews will appear here.</p>
+                <p className="mt-2 text-sm text-[#707882]">New project, company, and student reviews will appear here.</p>
               </div>
             ) : (
               validations.map((item, index) => (
@@ -235,7 +226,7 @@ export const AdminValidationsPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      disabled={loadingId === item.id || (item.type === 'payment' && !item.attachmentUrl)}
+                      disabled={loadingId === item.id}
                       onClick={() => void review(item, 'approve')}
                       className="rounded-full bg-[#005f9f] px-2.5 py-2 text-xs text-white disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-sm"
                     >

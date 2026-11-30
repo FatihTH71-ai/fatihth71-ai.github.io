@@ -104,17 +104,14 @@ export const PaymentCheckoutPage: React.FC<PaymentCheckoutPageProps> = ({ isSucc
     let interval: ReturnType<typeof setInterval>;
     const refreshStatus = async () => {
       try {
-        const { transactions } = await apiRequest<{
-          transactions: Array<{ id: string; status: "pending" | "verified" | "rejected" }>;
-        }>(`/transactions/mine?order_id=${encodeURIComponent(transactionId)}`);
-        const transaction = transactions.find((item) => item.id === transactionId);
-        if (transaction) {
-          setServerStatus(transaction.status);
-          if (transaction.status !== "pending") {
-            clearInterval(interval);
-            if (transaction.status === "verified" && !isSuccessView) {
-              redirectToSuccess(transactionId);
-            }
+        const { transaction } = await apiRequest<{
+          transaction: { id: string; status: "pending" | "verified" | "rejected" };
+        }>(`/payments/midtrans/status?order_id=${encodeURIComponent(transactionId)}`);
+        setServerStatus(transaction.status);
+        if (transaction.status !== "pending") {
+          clearInterval(interval);
+          if (transaction.status === "verified" && !isSuccessView) {
+            redirectToSuccess(transactionId);
           }
         }
       } catch (requestError) {
@@ -133,6 +130,10 @@ export const PaymentCheckoutPage: React.FC<PaymentCheckoutPageProps> = ({ isSucc
 
   const startMidtransPayment = async () => {
     setError("");
+    if (!pendingPaymentPlan) {
+      setError("Select a premium plan before starting checkout.");
+      return;
+    }
     setLoading(true);
     try {
       const checkout = await apiRequest<{
@@ -144,7 +145,7 @@ export const PaymentCheckoutPage: React.FC<PaymentCheckoutPageProps> = ({ isSucc
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: "student_premium" }),
+        body: JSON.stringify({ plan: pendingPaymentPlan.id }),
       });
       setTransactionId(checkout.orderId);
       setAmount(checkout.amount);
@@ -155,6 +156,8 @@ export const PaymentCheckoutPage: React.FC<PaymentCheckoutPageProps> = ({ isSucc
 
       const snap = await loadMidtransSnap(checkout.snapJsUrl);
       snap.pay(checkout.token, {
+        onSuccess: () => redirectToSuccess(checkout.orderId),
+        onPending: () => redirectToSuccess(checkout.orderId),
         onError: () => setError("Midtrans could not process this payment. Try opening checkout again."),
       });
     } catch (requestError) {
@@ -171,6 +174,12 @@ export const PaymentCheckoutPage: React.FC<PaymentCheckoutPageProps> = ({ isSucc
     try {
       const snap = await loadMidtransSnap(midtransSnapUrl);
       snap.pay(midtransToken, {
+        onSuccess: () => {
+          if (transactionId) redirectToSuccess(transactionId);
+        },
+        onPending: () => {
+          if (transactionId) redirectToSuccess(transactionId);
+        },
         onError: () => setError("Midtrans could not process this payment. Try opening checkout again."),
       });
     } catch (requestError) {
@@ -313,18 +322,20 @@ export const PaymentCheckoutPage: React.FC<PaymentCheckoutPageProps> = ({ isSucc
           <ArrowLeft size={16} /> Back to plans
         </button>
 
-        {pendingPaymentPlan.id === "student_premium" ? (
+        {pendingPaymentPlan.id === "student_premium" || pendingPaymentPlan.id === "company_premium" ? (
           <section className="mx-auto max-w-lg space-y-5 rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm">
             <p className="text-xs font-bold uppercase tracking-wider text-blue-700">Secure checkout with Midtrans</p>
-            <h1 className="text-2xl font-bold text-slate-900">Pay for Student Premium</h1>
+            <h1 className="text-2xl font-bold text-slate-900">Pay for {pendingPaymentPlan.name}</h1>
             <p className="text-sm leading-6 text-slate-600">
-              Midtrans will open a secure payment window. Premium activates after the payment notification is verified.
+              Midtrans will open a secure payment window. Premium activates after Midtrans confirms the payment notification.
             </p>
             {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             <button type="button" disabled={loading} onClick={() => void startMidtransPayment()} className="w-full rounded-xl bg-blue-700 px-5 py-3.5 text-sm font-bold text-white disabled:opacity-60">
               {loading ? "Preparing checkout…" : "Pay with Midtrans"}
             </button>
-            <p className="text-xs text-slate-500">{pendingPaymentPlan.name}</p>
+            <p className="text-xs text-slate-500">
+              {pendingPaymentPlan.name} · {currentUser?.role === "company" ? "Company account" : "Student account"}
+            </p>
           </section>
         ) : (
           <>

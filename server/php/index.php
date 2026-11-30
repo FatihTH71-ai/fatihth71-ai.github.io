@@ -74,9 +74,9 @@ try {
             $pdo->prepare("INSERT INTO action_tokens (id, user_id, purpose, token_hash, expires_at) VALUES (?, ?, 'verify_email', ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))")
                 ->execute([uuid_v4(), $id, hash_token($token)]);
             $pdo->commit();
-        } catch (PDOException $e) {
+        } catch (mysqli_sql_exception $e) {
             $pdo->rollBack();
-            if (($e->errorInfo[1] ?? null) === 1062) api_error(409, 'EMAIL_IN_USE', 'An account with this email already exists.');
+            if ($e->getCode() === 1062) api_error(409, 'EMAIL_IN_USE', 'An account with this email already exists.');
             throw $e;
         }
         send_action_email($email, 'Verify your InternSpace account', $config['APP_URL'] . '/verify-email?token=' . urlencode($token));
@@ -243,7 +243,7 @@ try {
                     $skillId = uuid_v4();
                     try {
                         $pdo->prepare('INSERT INTO skills (id, name, normalized_name) VALUES (?, ?, ?)')->execute([$skillId, $name, $name]);
-                    } catch (PDOException) {
+                    } catch (mysqli_sql_exception) {
                         $stmt = $pdo->prepare('SELECT id FROM skills WHERE normalized_name = ? LIMIT 1');
                         $stmt->execute([$name]); $skill = $stmt->fetch();
                         $skillId = $skill['id'];
@@ -513,8 +513,7 @@ try {
             (SELECT COUNT(*) FROM projects WHERE status = 'approved') AS approved_projects,
             (SELECT COUNT(*) FROM projects WHERE status = 'pending')
             + (SELECT COUNT(*) FROM company_profiles WHERE verification_status = 'pending')
-            + (SELECT COUNT(*) FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.verification_status = 'pending' AND u.status = 'active' AND u.email_verified_at IS NOT NULL)
-            + (SELECT COUNT(*) FROM transactions WHERE status = 'pending') AS pending_validations")->fetch();
+            + (SELECT COUNT(*) FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.verification_status = 'pending' AND u.status = 'active' AND u.email_verified_at IS NOT NULL) AS pending_validations")->fetch();
         json_response(['totalStudents' => (int) $metrics['total_students'], 'totalCompanies' => (int) $metrics['total_companies'], 'approvedProjects' => (int) $metrics['approved_projects'], 'pendingValidations' => (int) $metrics['pending_validations']]);
     }
 
@@ -551,8 +550,8 @@ try {
                 ORDER BY u.created_at DESC LIMIT ? OFFSET ?";
         $stmt = $pdo->prepare($sql);
         foreach ($values as $i => $value) $stmt->bindValue($i + 1, $value);
-        $stmt->bindValue(count($values) + 1, $pageSize, PDO::PARAM_INT);
-        $stmt->bindValue(count($values) + 2, ($page - 1) * $pageSize, PDO::PARAM_INT);
+        $stmt->bindValue(count($values) + 1, $pageSize);
+        $stmt->bindValue(count($values) + 2, ($page - 1) * $pageSize);
         $stmt->execute();
         $companies = array_map(fn($c) => [
             'id' => $c['id'], 'name' => $c['company_name'], 'industry' => $c['industry'], 'website' => $c['website'],
@@ -580,46 +579,40 @@ try {
           (SELECT 'project' AS type, p.id, 'Project Proposal' AS label, p.title,
              CONCAT(p.category, ' • ', LEFT(p.description, 140)) AS detail,
              cp.company_name AS submitter_name, IF(cp.verified = TRUE, 'VERIFIED COMPANY', 'COMPANY ACCOUNT') AS submitter_detail,
-             cp.logo_file_id AS image_file_id, NULL AS attachment_file_id, NULL AS amount, NULL AS method, p.created_at
+             cp.logo_file_id AS image_file_id, NULL AS attachment_file_id, p.created_at
            FROM projects p JOIN company_profiles cp ON cp.user_id = p.company_id WHERE p.status = 'pending'
            UNION ALL
            SELECT 'company', cp.user_id, 'Company Registration', cp.company_name,
              CONCAT(COALESCE(cp.industry, 'Industry not provided'), ' • ', COALESCE(cp.website, 'Company profile')),
-             u.name, u.email, cp.logo_file_id, NULL, NULL, NULL, u.created_at
+             u.name, u.email, cp.logo_file_id, NULL, u.created_at
            FROM company_profiles cp JOIN users u ON u.id = cp.user_id WHERE cp.verification_status = 'pending'
            UNION ALL
            SELECT 'student', sp.user_id, 'Student Verification',
              CONCAT(COALESCE(sp.university, 'University not provided'), ' • ', COALESCE(sp.major, 'Major not provided')),
              IF(sp.resume_file_id IS NULL, 'Student profile review', 'Resume attached for review'),
-             u.name, u.email, NULL, sp.resume_file_id, NULL, NULL, u.created_at
+             u.name, u.email, NULL, sp.resume_file_id, u.created_at
            FROM student_profiles sp JOIN users u ON u.id = sp.user_id
-           WHERE sp.verification_status = 'pending' AND u.status = 'active' AND u.email_verified_at IS NOT NULL
-           UNION ALL
-           SELECT 'payment', t.id, 'Payment Validation',
-             CASE t.plan WHEN 'student_premium' THEN 'Student Premium' WHEN 'company_premium' THEN 'Company Premium' ELSE t.plan END,
-             CONCAT(UPPER(t.method), ' • Rp ', FORMAT(t.amount, 0)), u.name, u.email, NULL, t.proof_file_id,
-             t.amount, t.method, t.created_at
-           FROM transactions t JOIN users u ON u.id = t.user_id WHERE t.status = 'pending')";
+           WHERE sp.verification_status = 'pending' AND u.status = 'active' AND u.email_verified_at IS NOT NULL)";
         $page = max(1, (int) ($_GET['page'] ?? 1));
         $pageSize = min(50, max(1, (int) ($_GET['pageSize'] ?? 4)));
         $type = (string) ($_GET['type'] ?? 'all');
+        if (!in_array($type, ['all', 'project', 'company', 'student'], true)) api_error(400, 'VALIDATION_ERROR', 'Invalid validation type.');
         $where = $type === 'all' ? '' : 'WHERE type = ?';
         $values = $type === 'all' ? [] : [$type];
         $stmt = $pdo->prepare("SELECT COUNT(*) AS total FROM {$pending} AS validations {$where}");
         $stmt->execute($values); $total = (int) $stmt->fetch()['total'];
-        $sql = "SELECT type, id, label, title, detail, submitter_name, submitter_detail, image_file_id, attachment_file_id, amount, method, created_at
+        $sql = "SELECT type, id, label, title, detail, submitter_name, submitter_detail, image_file_id, attachment_file_id, created_at
                 FROM {$pending} AS validations {$where} ORDER BY created_at DESC LIMIT ? OFFSET ?";
         $stmt = $pdo->prepare($sql);
         foreach ($values as $i => $value) $stmt->bindValue($i + 1, $value);
-        $stmt->bindValue(count($values) + 1, $pageSize, PDO::PARAM_INT);
-        $stmt->bindValue(count($values) + 2, ($page - 1) * $pageSize, PDO::PARAM_INT);
+        $stmt->bindValue(count($values) + 1, $pageSize);
+        $stmt->bindValue(count($values) + 2, ($page - 1) * $pageSize);
         $stmt->execute();
         $validations = array_map(fn($v) => [
             'type' => $v['type'], 'id' => $v['id'], 'label' => $v['label'], 'title' => $v['title'], 'detail' => $v['detail'],
             'submitterName' => $v['submitter_name'], 'submitterDetail' => $v['submitter_detail'],
             'imageUrl' => $v['image_file_id'] ? '/api/v1/files/' . $v['image_file_id'] : null,
             'attachmentUrl' => $v['attachment_file_id'] ? '/api/v1/files/' . $v['attachment_file_id'] : null,
-            'amount' => $v['amount'] === null ? null : (float) $v['amount'], 'method' => $v['method'],
             'submittedAt' => date(DATE_ATOM, strtotime($v['created_at'])),
         ], $stmt->fetchAll());
         json_response(['validations' => $validations, 'page' => $page, 'pageSize' => $pageSize, 'total' => $total, 'totalPages' => (int) ceil($total / $pageSize)]);
@@ -673,9 +666,9 @@ try {
             $pdo->prepare("INSERT INTO action_tokens (id, user_id, purpose, token_hash, expires_at) VALUES (?, ?, 'verify_email', ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))")
                 ->execute([uuid_v4(), $id, hash_token($token)]);
             $pdo->commit();
-        } catch (PDOException $e) {
+        } catch (mysqli_sql_exception $e) {
             $pdo->rollBack();
-            if (($e->errorInfo[1] ?? null) === 1062) api_error(409, 'EMAIL_IN_USE', 'An account with this email already exists.');
+            if ($e->getCode() === 1062) api_error(409, 'EMAIL_IN_USE', 'An account with this email already exists.');
             throw $e;
         }
         send_action_email($email, 'You are invited to InternSpace — verify your account and set a password',
@@ -692,8 +685,8 @@ try {
         $stmt->execute($values); $total = (int) $stmt->fetch()['total'];
         $stmt = $pdo->prepare("SELECT u.id, u.name, u.email, u.status, u.email_verified_at, u.created_at, sp.university FROM users u JOIN student_profiles sp ON sp.user_id = u.id {$where} ORDER BY u.created_at DESC LIMIT ? OFFSET ?");
         foreach ($values as $i => $value) $stmt->bindValue($i + 1, $value);
-        $stmt->bindValue(count($values) + 1, $pageSize, PDO::PARAM_INT);
-        $stmt->bindValue(count($values) + 2, ($page - 1) * $pageSize, PDO::PARAM_INT);
+        $stmt->bindValue(count($values) + 1, $pageSize);
+        $stmt->bindValue(count($values) + 2, ($page - 1) * $pageSize);
         $stmt->execute();
         $students = array_map(function($s) {
             $status = $s['status'] === 'suspended' ? 'FLAGGED' : ($s['status'] === 'active' && $s['email_verified_at'] ? 'VERIFIED' : 'PENDING');
@@ -729,6 +722,7 @@ try {
             'transaction_details' => ['order_id' => $orderId, 'gross_amount' => $plan['amount']],
             'item_details' => [['id' => $input['plan'], 'price' => $plan['amount'], 'quantity' => 1, 'name' => $plan['label']]],
             'customer_details' => ['first_name' => $user['name'], 'email' => $user['email']],
+            'callbacks' => ['finish' => $config['APP_URL'] . '/payment/success'],
         ];
         $endpoint = $isProduction ? 'https://app.midtrans.com/snap/v1/transactions' : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
         $curl = curl_init($endpoint);
@@ -760,6 +754,73 @@ try {
         $snapJsUrl = $isProduction ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js';
         $snapJsUrl .= '?client-key=' . urlencode($clientKey);
         json_response(['token' => $snap['token'], 'orderId' => $orderId, 'amount' => $plan['amount'], 'snapJsUrl' => $snapJsUrl], 201);
+    }
+
+    if ($route === '/payments/midtrans/status' && $method === 'GET') {
+        $user = get_session_user();
+        $orderId = (string) ($_GET['order_id'] ?? '');
+        if (!preg_match('/^[0-9a-f-]{36}$/i', $orderId)) api_error(400, 'VALIDATION_ERROR', 'A valid payment order ID is required.');
+
+        $stmt = $pdo->prepare('SELECT * FROM transactions WHERE id = ? AND user_id = ? LIMIT 1');
+        $stmt->execute([$orderId, $user['id']]);
+        $transaction = $stmt->fetch();
+        if (!$transaction) api_error(404, 'TRANSACTION_NOT_FOUND', 'Payment transaction not found.');
+        if ($transaction['status'] !== 'pending') json_response(['transaction' => map_transaction($transaction)]);
+
+        $serverKey = trim((string) $config['MIDTRANS_SERVER_KEY']);
+        if (!$serverKey) api_error(503, 'PAYMENT_NOT_CONFIGURED', 'Midtrans server key is not configured.');
+        $statusBaseUrl = $config['MIDTRANS_IS_PRODUCTION']
+            ? 'https://api.midtrans.com/v2/'
+            : 'https://api.sandbox.midtrans.com/v2/';
+        $curl = curl_init($statusBaseUrl . rawurlencode($orderId) . '/status');
+        curl_setopt_array($curl, [
+            CURLOPT_HTTPGET => true,
+            CURLOPT_HTTPHEADER => ['Accept: application/json', 'Authorization: Basic ' . base64_encode($serverKey . ':')],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 15,
+        ]);
+        $body = curl_exec($curl);
+        $httpStatus = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($curl);
+        curl_close($curl);
+        if ($body === false) {
+            error_log('Midtrans status request failed: ' . $curlError);
+            api_error(502, 'MIDTRANS_STATUS_UNAVAILABLE', 'Could not retrieve payment status from Midtrans.');
+        }
+        if ($httpStatus >= 400) {
+            error_log('Midtrans status request was rejected with HTTP ' . $httpStatus . '.');
+            api_error(502, 'MIDTRANS_STATUS_UNAVAILABLE', "Midtrans could not confirm the payment status (HTTP {$httpStatus}).");
+        }
+        $status = json_decode((string) $body, true);
+        if (!is_array($status) || ($status['order_id'] ?? null) !== $orderId) {
+            api_error(502, 'MIDTRANS_STATUS_INVALID', 'Midtrans returned an invalid payment status response.');
+        }
+        if (isset($status['gross_amount']) && (int) round((float) $status['gross_amount']) !== (int) round((float) $transaction['amount'])) {
+            api_error(400, 'AMOUNT_MISMATCH', 'Paid amount does not match the transaction.');
+        }
+
+        $paid = ($status['transaction_status'] ?? '') === 'settlement' ||
+            (($status['transaction_status'] ?? '') === 'capture' && ($status['fraud_status'] ?? '') === 'accept');
+        $failed = in_array($status['transaction_status'] ?? '', ['cancel', 'deny', 'expire'], true);
+        if ($paid || $failed) {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare('SELECT id, user_id, status FROM transactions WHERE id = ? FOR UPDATE');
+            $stmt->execute([$orderId]);
+            $current = $stmt->fetch();
+            if ($current && $current['status'] === 'pending') {
+                if ($paid) {
+                    $pdo->prepare("UPDATE transactions SET status = 'verified', verified_at = NOW() WHERE id = ? AND status = 'pending'")->execute([$orderId]);
+                    $pdo->prepare("UPDATE users SET is_premium = TRUE, premium_until = DATE_ADD(GREATEST(COALESCE(premium_until, NOW()), NOW()), INTERVAL 1 MONTH) WHERE id = ?")->execute([$current['user_id']]);
+                } else {
+                    $pdo->prepare("UPDATE transactions SET status = 'rejected' WHERE id = ? AND status = 'pending'")->execute([$orderId]);
+                }
+            }
+            $pdo->commit();
+        }
+
+        $stmt = $pdo->prepare('SELECT * FROM transactions WHERE id = ? AND user_id = ? LIMIT 1');
+        $stmt->execute([$orderId, $user['id']]);
+        json_response(['transaction' => map_transaction($stmt->fetch())]);
     }
 
     if ($route === '/payments/midtrans/notification' && $method === 'POST') {
@@ -872,8 +933,7 @@ try {
     json_response(['error' => ['code' => 'NOT_FOUND', 'message' => 'The requested API route was not found.']], 404);
 } catch (ApiException $e) {
     json_response(['error' => ['code' => $e->apiCode, 'message' => $e->getMessage()]], $e->status);
-} catch (PDOException $e) {
-    $codes = ['HY000', '2002', '1044', '1045'];
+} catch (mysqli_sql_exception $e) {
     json_response(['error' => ['code' => 'DATABASE_UNAVAILABLE', 'message' => 'The database connection failed. Check the MySQL configuration.']], 503);
 } catch (Throwable $e) {
     error_log($e);

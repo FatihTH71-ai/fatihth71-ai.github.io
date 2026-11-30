@@ -32,6 +32,18 @@ function start(label, command, args) {
   });
   child.on('exit', (code, signal) => {
     if (stopping) return;
+    if (label === 'migration') {
+      if (code !== 0) {
+        console.error(`[migration] exited ${signal ? `from ${signal}` : `with code ${code}`}. Development servers were not started.`);
+        process.exitCode = code ?? 1;
+        stopChildren();
+        return;
+      }
+      console.log('[migration] Database schema is up to date.');
+      start('api', phpExecutable, ['-S', '127.0.0.1:8000', 'php/router.php']);
+      start('web', process.execPath, ['node_modules/vite/bin/vite.js', '--port=3000', '--host=0.0.0.0']);
+      return;
+    }
     if (code !== 0) {
       console.error(`[${label}] exited ${signal ? `from ${signal}` : `with code ${code}`}. Stopping the other dev server.`);
       process.exitCode = code ?? 1;
@@ -43,7 +55,7 @@ function start(label, command, args) {
 process.on('SIGINT', () => stopChildren('SIGINT'));
 process.on('SIGTERM', () => stopChildren('SIGTERM'));
 
-console.log('Starting PHP API at http://127.0.0.1:8000 and Vite at http://localhost:3000');
+console.log('Applying database migrations before starting the PHP API and Vite...');
 let phpExecutable;
 try {
   phpExecutable = findPhpExecutable();
@@ -51,5 +63,4 @@ try {
   console.error(`[api] ${error.message}`);
   process.exit(1);
 }
-start('api', phpExecutable, ['-S', '127.0.0.1:8000', 'php/router.php']);
-start('web', process.execPath, ['node_modules/vite/bin/vite.js', '--port=3000', '--host=0.0.0.0']);
+start('migration', phpExecutable, ['php/migrate.php']);

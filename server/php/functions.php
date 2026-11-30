@@ -26,13 +26,13 @@ function map_project(array $row): array {
     return $result;
 }
 
-function project_skills(PDO $pdo, string $projectId): array {
+function project_skills(MysqliConnection $pdo, string $projectId): array {
     $stmt = $pdo->prepare("SELECT s.name FROM project_skills ps JOIN skills s ON s.id = ps.skill_id WHERE ps.project_id = ? ORDER BY s.name");
     $stmt->execute([$projectId]);
     return array_column($stmt->fetchAll(), 'name');
 }
 
-function resolve_skill_id(PDO $pdo, string $name): string {
+function resolve_skill_id(MysqliConnection $pdo, string $name): string {
     $name = mb_substr(trim(preg_replace('/\s+/', ' ', $name) ?: ''), 0, 100);
     $normalized = mb_strtolower($name);
     $stmt = $pdo->prepare('SELECT id FROM skills WHERE normalized_name = ? LIMIT 1');
@@ -43,8 +43,8 @@ function resolve_skill_id(PDO $pdo, string $name): string {
     try {
         $pdo->prepare('INSERT INTO skills (id, name, normalized_name) VALUES (?, ?, ?)')->execute([$id, $name, $normalized]);
         return $id;
-    } catch (PDOException $e) {
-        if (($e->errorInfo[1] ?? null) !== 1062) throw $e;
+    } catch (mysqli_sql_exception $e) {
+        if ($e->getCode() !== 1062) throw $e;
         $stmt = $pdo->prepare('SELECT id FROM skills WHERE normalized_name = ? LIMIT 1');
         $stmt->execute([$normalized]);
         $raced = $stmt->fetch();
@@ -53,7 +53,7 @@ function resolve_skill_id(PDO $pdo, string $name): string {
     }
 }
 
-function save_project_skills(PDO $pdo, string $projectId, array $names): void {
+function save_project_skills(MysqliConnection $pdo, string $projectId, array $names): void {
     $pdo->prepare('DELETE FROM project_skills WHERE project_id = ?')->execute([$projectId]);
     $normalizedNames = [];
     foreach ($names as $name) {
@@ -89,7 +89,7 @@ function application_select(bool $company = false): string {
       JOIN student_profiles sp ON sp.user_id = a.student_id";
 }
 
-function map_application(PDO $pdo, array $application): array {
+function map_application(MysqliConnection $pdo, array $application): array {
     $result = [
         'id' => (string) $application['id'],
         'projectId' => (string) $application['project_id'],
@@ -128,7 +128,7 @@ function map_application(PDO $pdo, array $application): array {
     return $result;
 }
 
-function application_by_id(PDO $pdo, string $id): array {
+function application_by_id(MysqliConnection $pdo, string $id): array {
     $stmt = $pdo->prepare(application_select() . ' WHERE a.id = ? LIMIT 1');
     $stmt->execute([$id]);
     $application = $stmt->fetch();

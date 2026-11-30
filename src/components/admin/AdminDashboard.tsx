@@ -157,7 +157,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab = 'dashboard
         <div className="mx-auto flex max-w-[1280px] flex-col gap-10">
           <div>
             <h1 className="text-[32px] font-semibold leading-[1.4] tracking-[-0.01em]">Administration Dashboard</h1>
-            <p className="text-base leading-[1.6] text-[#404751]">Project moderation and premium payment review.</p>
+            <p className="text-base leading-[1.6] text-[#404751]">Review project and account registrations.</p>
           </div>
 
           {metricsError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{metricsError}</p>}
@@ -173,7 +173,6 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ initialTab = 'dashboard
             <div className="space-y-6 lg:col-span-2">
               {actionError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{actionError}</p>}
               <ValidationQueue queue={queue} loading={queueLoading} error={queueError} onDecision={decide} />
-              <PendingPayments onReviewed={() => setMetricsRefresh((value) => value + 1)} />
               <CompanyVerification
                 companies={companies}
                 loading={companiesLoading}
@@ -259,83 +258,6 @@ const CompanyVerification: React.FC<{
     </div>
   </section>
 );
-
-interface AdminTransaction {
-  id: string;
-  planName: string;
-  amount: number;
-  method: 'bank_transfer' | 'ewallet';
-  proofUrl: string | null;
-  status: 'pending' | 'verified' | 'rejected';
-  createdAt: string;
-  userName?: string;
-  userEmail?: string;
-}
-
-const PendingPayments: React.FC<{ onReviewed: () => void }> = ({ onReviewed }) => {
-  const { reviewTransaction } = useApp();
-  const [transactions, setTransactions] = useState<AdminTransaction[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void apiRequest<{ transactions: AdminTransaction[] }>('/transactions/admin?status=pending')
-      .then(({ transactions: results }) => { if (active) setTransactions(results); })
-      .catch((requestError: unknown) => {
-        if (active) setError(requestError instanceof Error ? requestError.message : 'Unable to load payment reviews.');
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  const review = async (transaction: AdminTransaction, status: 'verified' | 'rejected') => {
-    setError('');
-    setLoadingId(transaction.id);
-    try {
-      await reviewTransaction(transaction.id, status);
-      setTransactions((previous) => previous.filter((item) => item.id !== transaction.id));
-      onReviewed();
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Payment review failed.');
-    } finally {
-      setLoadingId(null);
-    }
-  };
-
-  return (
-    <section className="overflow-hidden rounded-[32px] border border-[rgba(192,199,211,0.3)] bg-white">
-      <div className="border-b border-[rgba(192,199,211,0.2)] px-6 py-4">
-        <h2 className="text-lg">Premium Payment Review</h2>
-      </div>
-      {error && <p role="alert" className="mx-6 mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {loading ? (
-        <p role="status" className="px-6 py-5 text-sm text-[#707882]">Loading payment reviews…</p>
-      ) : transactions.length === 0 && !error ? (
-        <p className="px-6 py-5 text-sm text-[#707882]">No pending premium payments.</p>
-      ) : transactions.map((transaction, index) => (
-        <div key={transaction.id} className={`space-y-3 px-6 py-4 ${index > 0 ? 'border-t border-[rgba(192,199,211,0.2)]' : ''}`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold">{transaction.planName} · Rp {transaction.amount.toLocaleString('id-ID')}</p>
-              <p className="text-xs text-[#707882]">{transaction.userName} · {transaction.userEmail} · {transaction.method}</p>
-            </div>
-            {transaction.proofUrl && (
-              <a href={transaction.proofUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold text-[#005f9f] underline">
-                View payment proof
-              </a>
-            )}
-          </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" disabled={loadingId === transaction.id} onClick={() => void review(transaction, 'rejected')} className="rounded-full border border-[#ba1a1a] px-4 py-2 text-sm text-[#ba1a1a] disabled:opacity-50">Reject</button>
-            <button type="button" disabled={!transaction.proofUrl || loadingId === transaction.id} onClick={() => void review(transaction, 'verified')} className="rounded-full bg-[#005f9f] px-4 py-2 text-sm text-white disabled:opacity-50">Verify</button>
-          </div>
-        </div>
-      ))}
-    </section>
-  );
-};
 
 const Alerts: React.FC<{ alerts: SystemAlert[]; onClear: () => void }> = ({ alerts, onClear }) => (
   <section className="self-start overflow-hidden rounded-[32px] border border-[rgba(192,199,211,0.3)] bg-white">

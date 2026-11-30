@@ -6,8 +6,8 @@ require_once __DIR__ . DIRECTORY_SEPARATOR . 'db.php';
 
 try {
     $pdo = db();
-} catch (PDOException $e) {
-    $errorCode = (int) ($e->errorInfo[1] ?? 0);
+} catch (mysqli_sql_exception $e) {
+    $errorCode = $e->getCode();
     if ($errorCode === 1045) {
         fwrite(STDERR, "MySQL rejected the configured account. Check MYSQL_USER and MYSQL_PASSWORD in the project .env file, and confirm the account has access to MYSQL_DATABASE.\n");
     } else {
@@ -26,8 +26,8 @@ foreach ($files as $file) {
         if ($statement !== '') {
             try {
                 $pdo->exec($statement);
-            } catch (PDOException $e) {
-                $code = (int) ($e->errorInfo[1] ?? 0);
+            } catch (mysqli_sql_exception $e) {
+                $code = $e->getCode();
                 if (!in_array($code, [1060, 1061], true)) throw $e;
             }
         }
