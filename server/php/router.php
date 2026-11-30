@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/';
-$file = dirname(__DIR__) . $path;
+$file = dirname(__DIR__, 2) . $path;
 if ($path !== '/' && is_file($file)) {
     return false;
 }

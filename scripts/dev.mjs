@@ -40,7 +40,7 @@ function start(label, command, args) {
         return;
       }
       console.log('[migration] Database schema is up to date.');
-      start('api', phpExecutable, ['-S', '127.0.0.1:8000', 'php/router.php']);
+      start('api', phpExecutable, ['-S', '127.0.0.1:8000', 'server/php/router.php']);
       start('web', process.execPath, ['node_modules/vite/bin/vite.js', '--port=3000', '--host=0.0.0.0']);
       return;
     }
@@ -63,4 +63,4 @@ try {
   console.error(`[api] ${error.message}`);
   process.exit(1);
 }
-start('migration', phpExecutable, ['php/migrate.php']);
+start('migration', phpExecutable, ['server/php/migrate.php']);

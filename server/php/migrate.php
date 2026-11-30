@@ -15,7 +15,7 @@ try {
     }
     exit(1);
 }
-$migrationDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'server' . DIRECTORY_SEPARATOR . 'migrations';
+$migrationDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'migrations';
 $files = glob($migrationDir . DIRECTORY_SEPARATOR . '*.sql');
 sort($files);
 

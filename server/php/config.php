@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 $GLOBALS['internspace_env'] = [];
-$envFile = dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env';
+$envFile = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . '.env';
 if (is_file($envFile)) {
     foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
         $line = trim($line);
@@ -34,7 +34,7 @@ return [
     'MYSQL_USER' => (string) env_value('MYSQL_USER', 'internspace'),
     'MYSQL_PASSWORD' => (string) env_value('MYSQL_PASSWORD', ''),
     'MYSQL_DATABASE' => (string) env_value('MYSQL_DATABASE', 'internspace'),
-    'UPLOAD_DIR' => (string) env_value('UPLOAD_DIR', dirname(__DIR__) . DIRECTORY_SEPARATOR . '.private_uploads'),
+    'UPLOAD_DIR' => (string) env_value('UPLOAD_DIR', dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . '.private_uploads'),
     'SMTP_HOST' => env_value('SMTP_HOST'),
     'SMTP_PORT' => (int) env_value('SMTP_PORT', 587),
     'SMTP_USER' => env_value('SMTP_USER'),
