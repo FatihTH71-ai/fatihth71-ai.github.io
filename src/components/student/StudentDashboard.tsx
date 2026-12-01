@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Search,
   BriefcaseBusiness,
@@ -25,6 +25,7 @@ const StudentDashboard: React.FC = () => {
     applications,
     applicationsLoading,
     applicationsError,
+    selectedApplicationId,
     setCurrentView,
     setSelectedProjectId,
     setSelectedApplicationId,
@@ -35,6 +36,10 @@ const StudentDashboard: React.FC = () => {
     "recommendations" | "applications"
   >("recommendations");
 
+  useEffect(() => {
+    if (selectedApplicationId) setActiveTab("applications");
+  }, [selectedApplicationId]);
+
   const isId = language === "id";
 
   const t = {
@@ -43,7 +48,7 @@ const StudentDashboard: React.FC = () => {
     intro: isId
       ? "Pantau lamaran dan temukan proyek yang sesuai dengan keterampilanmu."
       : "Track your applications and find projects that match your skills.",
-    portfolio: isId ? "Portofolio Saya" : "My Portfolio",
+    portfolio: isId ? "Profil Saya" : "My Profile",
     explore: isId ? "Jelajahi Magang" : "Explore Internships",
     heroTitle: isId
       ? "Bangun pengalaman profesionalmu bersama InternSpace."
@@ -112,7 +117,7 @@ const StudentDashboard: React.FC = () => {
     profileDescription: isId
       ? "Portofolio dan keterampilan yang relevan membantu perusahaan memahami kemampuanmu."
       : "Your portfolio and relevant skills help companies understand your abilities.",
-    openPortfolio: isId ? "Buka Portofolio" : "Open Portfolio",
+    openPortfolio: isId ? "Edit Profil" : "Edit Profile",
     studentFallback: isId ? "Mahasiswa" : "Student",
     remote: isId ? "Jarak jauh" : "Remote",
     sentOn: isId ? "Dikirim:" : "Submitted:",
@@ -202,11 +207,11 @@ const StudentDashboard: React.FC = () => {
 
   const openApplication = (applicationId: string) => {
     setSelectedApplicationId(applicationId);
-    setCurrentView("candidate_profile");
+    setCurrentView("project_applied");
   };
 
   const openPortfolio = () => {
-    setCurrentView("candidate_profile");
+    setCurrentView("student_profile");
   };
 
   return (

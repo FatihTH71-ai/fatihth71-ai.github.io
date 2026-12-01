@@ -97,9 +97,9 @@ function application_select(bool $company = false): string {
              a.portfolio_url, a.linkedin_url, a.status, a.created_at{$extra}
       FROM applications a
       JOIN projects p ON p.id = a.project_id
-      JOIN company_profiles cp ON cp.user_id = p.company_id
+      LEFT JOIN company_profiles cp ON cp.user_id = p.company_id
       JOIN users u ON u.id = a.student_id
-      JOIN student_profiles sp ON sp.user_id = a.student_id";
+      LEFT JOIN student_profiles sp ON sp.user_id = a.student_id";
 }
 
 function map_application(MysqliConnection $pdo, array $application): array {
@@ -107,14 +107,14 @@ function map_application(MysqliConnection $pdo, array $application): array {
         'id' => (string) $application['id'],
         'projectId' => (string) $application['project_id'],
         'projectTitle' => (string) $application['project_title'],
-        'companyName' => (string) $application['company_name'],
+        'companyName' => (string) ($application['company_name'] ?? ''),
         'companyId' => (string) $application['company_id'],
         'studentId' => (string) $application['student_id'],
         'studentName' => (string) $application['student_name'],
         'studentEmail' => (string) $application['student_email'],
-        'studentMajor' => (string) $application['student_major'],
-        'studentUniversity' => (string) $application['student_university'],
-        'phone' => (string) $application['student_phone'],
+        'studentMajor' => (string) ($application['student_major'] ?? ''),
+        'studentUniversity' => (string) ($application['student_university'] ?? ''),
+        'phone' => (string) ($application['student_phone'] ?? ''),
         'semester' => (string) $application['semester'],
         'motivation' => (string) $application['motivation'],
         'relevantExperience' => (string) $application['experience'],

@@ -27,6 +27,8 @@ import { LandingPage } from "./components/landing/LandingPage";
 
 // STUDENT
 import { StudentDashboard } from "./components/student/StudentDashboard";
+import ProjectAppliedPage from "./components/student/ProjectAppliedPage";
+import StudentProfilePage from "./components/student/StudentProfilePage";
 
 // PROJECTS
 import { ProjectsListPage } from "./components/projects/ProjectsListPage";
@@ -66,6 +68,8 @@ const AUTH_VIEWS = [
 
 const STUDENT_VIEWS = [
   "student_dashboard",
+  "student_profile",
+  "project_applied",
   "projects_list",
   "projects_ad",
   "project_detail",
@@ -238,6 +242,12 @@ const AppContent: React.FC = () => {
       case "student_dashboard":
         return <StudentDashboard />;
 
+      case "student_profile":
+        return <StudentProfilePage />;
+
+      case "project_applied":
+        return <ProjectAppliedPage />;
+
       // PROJECTS
       case "projects_list":
         return <ProjectsListPage />;
@@ -266,9 +276,7 @@ const AppContent: React.FC = () => {
         );
 
       case "apply_success":
-        return (
-          <ApplicationWizard currentStepView="apply_success" />
-        );
+        return <ProjectAppliedPage />;
 
       // COMPANY DASHBOARD
       case "company_dashboard":

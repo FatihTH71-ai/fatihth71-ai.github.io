@@ -231,15 +231,42 @@ try {
     if ($route === '/profiles/student' && $method === 'PATCH') {
         $user = get_session_user(); require_role($user, ['student']);
         $input = json_body();
+        $name = null;
+        if (array_key_exists('name', $input)) {
+            $name = trim_text($input['name']);
+            if ($name === '') api_error(400, 'VALIDATION_ERROR', 'Name cannot be empty.');
+        }
+        $hasNim = array_key_exists('nim', $input);
+        $nim = $hasNim ? trim_text($input['nim']) : null;
+        if ($nim === '') $nim = null;
+        $hasBio = array_key_exists('bio', $input);
+        if ($hasBio && $input['bio'] !== null && !is_string($input['bio'])) {
+            api_error(400, 'VALIDATION_ERROR', 'Bio must be text.');
+        }
+        $bio = $hasBio && is_string($input['bio']) ? trim($input['bio']) : null;
+        $hasPortfolioUrl = array_key_exists('portfolioUrl', $input);
+        $portfolioUrl = $hasPortfolioUrl ? trim_text($input['portfolioUrl']) : null;
+        if ($portfolioUrl === '') $portfolioUrl = null;
         $pdo->beginTransaction();
         try {
+            $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([$user['id']]);
+            $stmt = $pdo->prepare('SELECT user_id FROM student_profiles WHERE user_id = ? LIMIT 1');
+            $stmt->execute([$user['id']]);
+            if (!$stmt->fetch()) {
+                $pdo->prepare("INSERT INTO student_profiles (user_id, university, major, nim, phone) VALUES (?, 'Not provided', 'Not provided', NULL, '')")
+                    ->execute([$user['id']]);
+            }
+            if ($name !== null) {
+                $pdo->prepare("UPDATE users SET name = ? WHERE id = ? AND role = 'student'")
+                    ->execute([$name, $user['id']]);
+            }
             $pdo->prepare("UPDATE student_profiles SET
-                university = COALESCE(?, university), major = COALESCE(?, major), nim = COALESCE(?, nim),
-                phone = COALESCE(?, phone), bio = COALESCE(?, bio), portfolio_url = COALESCE(?, portfolio_url),
+                university = COALESCE(?, university), major = COALESCE(?, major), nim = IF(?, ?, nim),
+                phone = COALESCE(?, phone), bio = IF(?, ?, bio), portfolio_url = IF(?, ?, portfolio_url),
                 verification_status = 'pending' WHERE user_id = ?")
                 ->execute([
-                    $input['university'] ?? null, $input['major'] ?? null, $input['nim'] ?? null,
-                    $input['phone'] ?? null, $input['bio'] ?? null, $input['portfolioUrl'] ?? null, $user['id'],
+                    $input['university'] ?? null, $input['major'] ?? null, $hasNim, $nim,
+                    $input['phone'] ?? null, $hasBio, $bio, $hasPortfolioUrl, $portfolioUrl, $user['id'],
                 ]);
             if (isset($input['skills'])) {
                 if (!is_array($input['skills'])) api_error(400, 'VALIDATION_ERROR', 'Skills must be an array.');
@@ -433,7 +460,7 @@ try {
     if ($route === '/applications' && $method === 'POST') {
         $user = get_session_user(); require_role($user, ['student']);
         $input = json_body();
-        require_fields($input, ['projectId', 'semester', 'motivation', 'relevantExperience']);
+        require_fields($input, ['projectId', 'semester', 'motivation', 'relevantExperience', 'university', 'studyProgram', 'phone']);
         $id = uuid_v4();
         $pdo->beginTransaction();
         $stmt = $pdo->prepare("SELECT id, is_premium, premium_until, status, email_verified_at FROM users WHERE id = ? FOR UPDATE");
@@ -441,6 +468,19 @@ try {
         if (!$student || $student['status'] !== 'active' || !$student['email_verified_at']) {
             $pdo->rollBack();
             api_error(403, 'ACCOUNT_UNAVAILABLE', 'An active verified account is required.');
+        }
+        $stmt = $pdo->prepare('SELECT user_id FROM student_profiles WHERE user_id = ? LIMIT 1');
+        $stmt->execute([$user['id']]);
+        if (!$stmt->fetch()) {
+            $university = trim_text($input['university']);
+            $major = trim_text($input['studyProgram']);
+            $phone = trim_text($input['phone']);
+            if ($university === '' || $major === '' || $phone === '') {
+                $pdo->rollBack();
+                api_error(400, 'VALIDATION_ERROR', 'Complete your student profile before applying.');
+            }
+            $pdo->prepare('INSERT INTO student_profiles (user_id, university, major, nim, phone) VALUES (?, ?, ?, NULL, ?)')
+                ->execute([$user['id'], $university, $major, $phone]);
         }
         $stmt = $pdo->prepare("SELECT id FROM projects WHERE id = ? AND status = 'approved' FOR UPDATE");
         $stmt->execute([$input['projectId']]);
@@ -450,9 +490,10 @@ try {
         }
         $stmt = $pdo->prepare('SELECT id FROM applications WHERE project_id = ? AND student_id = ? LIMIT 1');
         $stmt->execute([$input['projectId'], $user['id']]);
-        if ($stmt->fetch()) {
-            $pdo->rollBack();
-            api_error(409, 'APPLICATION_EXISTS', 'You have already applied to this project.');
+        if ($existingApplication = $stmt->fetch()) {
+            $pdo->commit();
+            $application = application_by_id($pdo, (string) $existingApplication['id']);
+            json_response(['application' => $application]);
         }
         $premiumUntil = $student['premium_until'] ? new DateTimeImmutable($student['premium_until']) : null;
         $isPremium = (bool) $student['is_premium'] && $premiumUntil && $premiumUntil > new DateTimeImmutable();

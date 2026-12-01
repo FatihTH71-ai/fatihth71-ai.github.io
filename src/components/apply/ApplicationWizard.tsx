@@ -80,8 +80,6 @@ export const ApplicationWizard: React.FC<ApplicationWizardProps> = ({
 
   const [errors, setErrors] = useState<string[]>([]);
   const [submitError, setSubmitError] = useState("");
-  const [submittedApplicationId, setSubmittedApplicationId] =
-    useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const stepNumber =
@@ -89,8 +87,6 @@ export const ApplicationWizard: React.FC<ApplicationWizardProps> = ({
       ? 2
       : currentStepView === "apply_step3"
         ? 3
-        : currentStepView === "apply_success"
-          ? 4
           : 1;
 
   useEffect(() => {
@@ -121,7 +117,6 @@ export const ApplicationWizard: React.FC<ApplicationWizardProps> = ({
       1: "apply_step1",
       2: "apply_step2",
       3: "apply_step3",
-      4: "apply_success",
     };
 
     setErrors([]);
@@ -277,9 +272,8 @@ export const ApplicationWizard: React.FC<ApplicationWizardProps> = ({
       });
 
       if (result) {
-        setSubmittedApplicationId(result.id);
         setSelectedApplicationId(result.id);
-        goToStep(4);
+        setCurrentView("project_applied");
         return;
       }
 
@@ -307,10 +301,6 @@ export const ApplicationWizard: React.FC<ApplicationWizardProps> = ({
 
   const handleReturnToProjects = () => {
     setCurrentView("projects_list");
-  };
-
-  const handleViewApplications = () => {
-    setCurrentView("student_dashboard");
   };
 
   const renderErrors = () => {
@@ -671,56 +661,6 @@ export const ApplicationWizard: React.FC<ApplicationWizardProps> = ({
     </div>
   );
 
-  const renderSuccess = () => (
-    <div className="py-8 text-center">
-      <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-        <CheckCircle2 size={44} />
-      </div>
-
-      <h2 className="mt-6 text-2xl font-extrabold text-slate-900">
-        {submitError
-          ? "Lamaran Sudah Tercatat"
-          : "Lamaran Berhasil Dikirim!"}
-      </h2>
-
-      <p className="mx-auto mt-3 max-w-lg text-sm leading-7 text-slate-500">
-        {submitError ||
-          `Lamaranmu untuk ${selectedProject?.title ?? "proyek ini"} telah tercatat di InternSpace.`}
-      </p>
-
-      {submittedApplicationId && (
-        <div className="mx-auto mt-5 max-w-md rounded-xl border border-slate-200 bg-slate-50 p-4 text-left">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-            ID Lamaran
-          </p>
-          <p className="mt-1 break-all font-mono text-sm font-bold text-slate-800">
-            {submittedApplicationId}
-          </p>
-        </div>
-      )}
-
-      <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-        <button
-          type="button"
-          onClick={handleViewApplications}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800"
-        >
-          <ClipboardCheck size={17} />
-          Lihat Dashboard
-        </button>
-
-        <button
-          type="button"
-          onClick={handleReturnToProjects}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          Jelajahi Proyek Lain
-          <ArrowRight size={17} />
-        </button>
-      </div>
-    </div>
-  );
-
   if (!currentUser || userRole !== "student") {
     return (
       <div className="min-h-[60vh] bg-slate-50 px-4 py-16">
@@ -823,70 +763,66 @@ export const ApplicationWizard: React.FC<ApplicationWizardProps> = ({
             {renderProjectSummary()}
 
             <div className="mt-7">
-              {currentStepView === "apply_success" ? (
-                renderSuccess()
-              ) : (
-                <>
-                  {renderErrors()}
+              <>
+                {renderErrors()}
 
-                  {currentStepView === "apply_step1" && renderStepOne()}
-                  {currentStepView === "apply_step2" && renderStepTwo()}
-                  {currentStepView === "apply_step3" && renderStepThree()}
+                {currentStepView === "apply_step1" && renderStepOne()}
+                {currentStepView === "apply_step2" && renderStepTwo()}
+                {currentStepView === "apply_step3" && renderStepThree()}
 
-                  {submitError && (
-                    <div
-                      role="alert"
-                      className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800"
-                    >
-                      {submitError}
-                    </div>
-                  )}
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800"
+                  >
+                    {submitError}
+                  </div>
+                )}
 
-                  <div className="mt-8 flex flex-wrap justify-between gap-3 border-t border-slate-100 pt-6">
+                <div className="mt-8 flex flex-wrap justify-between gap-3 border-t border-slate-100 pt-6">
+                  <button
+                    type="button"
+                    onClick={handleBack}
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <ArrowLeft size={16} />
+                    Kembali
+                  </button>
+
+                  {currentStepView === "apply_step3" ? (
                     <button
                       type="button"
-                      onClick={handleBack}
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                      disabled={isSubmitting || !selectedProject}
+                      onClick={() => handleSubmit()}
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      <ArrowLeft size={16} />
-                      Kembali
+                      {isSubmitting ? (
+                        <>
+                          <LoaderCircle
+                            size={17}
+                            className="animate-spin"
+                          />
+                          Mengirim...
+                        </>
+                      ) : (
+                        <>
+                          <Send size={16} />
+                          Kirim Lamaran
+                        </>
+                      )}
                     </button>
-
-                    {currentStepView === "apply_step3" ? (
-                      <button
-                        type="button"
-                        disabled={isSubmitting || !selectedProject}
-                        onClick={() => handleSubmit()}
-                        className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {isSubmitting ? (
-                          <>
-                            <LoaderCircle
-                              size={17}
-                              className="animate-spin"
-                            />
-                            Mengirim...
-                          </>
-                        ) : (
-                          <>
-                            <Send size={16} />
-                            Kirim Lamaran
-                          </>
-                        )}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleNext}
-                        className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800"
-                      >
-                        Lanjutkan
-                        <ArrowRight size={16} />
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleNext}
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800"
+                    >
+                      Lanjutkan
+                      <ArrowRight size={16} />
+                    </button>
+                  )}
+                </div>
+              </>
             </div>
           </div>
         </div>

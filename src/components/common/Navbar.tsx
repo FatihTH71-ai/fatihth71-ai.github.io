@@ -78,6 +78,8 @@ export const Navbar: React.FC = () => {
           ]
         : [
             { label: isId ? "Jelajahi Proyek" : "Explore Projects", view: "projects_list" },
+            { label: isId ? "Proyek Dilamar" : "Project Applied", view: "project_applied" },
+            { label: isId ? "Profil Saya" : "My Profile", view: "student_profile" },
             { label: isId ? "Harga & Premium" : "Pricing & Premium", view: "premium" },
             { label: dashboardLabel, view: dashboardView },
           ];
