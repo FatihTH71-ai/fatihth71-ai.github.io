@@ -109,15 +109,15 @@ function db(): MysqliConnection {
     static $connection;
     if (!$connection) {
         $config = require __DIR__ . DIRECTORY_SEPARATOR . 'config.php';
-        $mysql = new mysqli(
+        $conn = mysqli_connect(
             $config['MYSQL_HOST'],
             $config['MYSQL_USER'],
             $config['MYSQL_PASSWORD'],
             $config['MYSQL_DATABASE'],
             $config['MYSQL_PORT']
         );
-        $mysql->set_charset('utf8mb4');
-        $connection = new MysqliConnection($mysql);
+        mysqli_set_charset($conn, 'utf8mb4');
+        $connection = new MysqliConnection($conn);
     }
     return $connection;
 }
