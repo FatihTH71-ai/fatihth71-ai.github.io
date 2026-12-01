@@ -110,11 +110,10 @@ function db(): MysqliConnection {
     if (!$connection) {
         $config = require __DIR__ . DIRECTORY_SEPARATOR . 'config.php';
         $conn = mysqli_connect(
-            $config['MYSQL_HOST'],
-            $config['MYSQL_USER'],
-            $config['MYSQL_PASSWORD'],
-            $config['MYSQL_DATABASE'],
-            $config['MYSQL_PORT']
+            $config['localhost'],
+            $config['bisdigul_internspace'],
+            $config['internsapceadmin'],
+            $config['bisdigul_db_internspace'],
         );
         mysqli_set_charset($conn, 'utf8mb4');
         $connection = new MysqliConnection($conn);
