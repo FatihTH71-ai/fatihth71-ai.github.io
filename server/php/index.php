@@ -326,6 +326,11 @@ try {
 
     if ($route === '/projects' && $method === 'POST') {
         $user = get_session_user(); require_role($user, ['company']);
+        $profile = $pdo->prepare('SELECT user_id FROM company_profiles WHERE user_id = ? LIMIT 1');
+        $profile->execute([$user['id']]);
+        if (!$profile->fetch()) {
+            api_error(409, 'COMPANY_PROFILE_REQUIRED', 'Your company profile is missing. Restore it before creating projects.');
+        }
         $input = json_body();
         require_fields($input, ['title', 'category', 'description', 'durationWeeks', 'location', 'skillsRequired']);
         $id = uuid_v4();
@@ -936,6 +941,6 @@ try {
 } catch (mysqli_sql_exception $e) {
     json_response(['error' => ['code' => 'DATABASE_UNAVAILABLE', 'message' => 'The database connection failed. Check the MySQL configuration.']], 503);
 } catch (Throwable $e) {
-    error_log($e);
+    error_log((string) $e);
     json_response(['error' => ['code' => 'INTERNAL_ERROR', 'message' => 'An unexpected server error occurred.']], 500);
 }
