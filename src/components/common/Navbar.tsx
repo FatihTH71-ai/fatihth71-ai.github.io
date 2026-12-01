@@ -58,6 +58,10 @@ export const Navbar: React.FC = () => {
         : "student_dashboard";
 
   const dashboardLabel = isId ? "Dashboard Saya" : "My Dashboard";
+  const profileName =
+    currentUser?.role === "company"
+      ? currentUser.companyName || currentUser.name
+      : currentUser?.name;
 
   const navigationItems =
     userRole === "company"
@@ -269,17 +273,17 @@ export const Navbar: React.FC = () => {
                   {currentUser.avatar ? (
                     <img
                       src={currentUser.avatar}
-                      alt={currentUser.name}
+                      alt={profileName ?? currentUser.name}
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    currentUser.name.slice(0, 2).toUpperCase()
+                    (profileName ?? currentUser.name).slice(0, 2).toUpperCase()
                   )}
                 </div>
 
                 <div className="hidden text-left sm:block">
                   <p className="text-sm font-semibold text-slate-900">
-                    {currentUser.name}
+                    {profileName ?? currentUser.name}
                   </p>
                   <p className="text-xs capitalize text-slate-500">
                     {currentUser.role}

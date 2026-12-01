@@ -16,6 +16,7 @@ export interface CurrentUser {
   name: string;
   email: string;
   role: UserRole;
+  representativeName?: string;
   avatar?: string;
   university?: string;
   major?: string;

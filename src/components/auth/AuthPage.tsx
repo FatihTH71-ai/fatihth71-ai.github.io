@@ -55,6 +55,7 @@ const AuthPage: React.FC<AuthPageProps> = ({
       ? "Temukan talenta terbaik untuk timmu."
       : "Find the best talent for your team.",
     email: isId ? "Alamat Email" : "Email Address",
+    companyEmail: isId ? "Email Perusahaan" : "Company email address",
     password: isId ? "Kata Sandi" : "Password",
     emailPlaceholder: isId
       ? "nama@email.com"
@@ -335,7 +336,7 @@ const AuthPage: React.FC<AuthPageProps> = ({
                   htmlFor="login-email"
                   className="mb-2 block text-sm font-semibold text-slate-700"
                 >
-                  {content.email}
+                  {activeTab === "company" ? content.companyEmail : content.email}
                 </label>
 
                 <input
@@ -343,7 +344,7 @@ const AuthPage: React.FC<AuthPageProps> = ({
                   name="email"
                   type="email"
                   autoComplete="email"
-                  placeholder={content.emailPlaceholder}
+                  placeholder={activeTab === "company" ? "pic@company.com" : content.emailPlaceholder}
                   value={email}
                   onChange={(event) => {
                     setEmail(event.target.value);

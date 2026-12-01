@@ -18,6 +18,10 @@ InternSpace is a Vite/React application with a PHP API using MySQLi and MySQL pe
 
 Uploads are limited to 5 MB and stored in `.private_uploads` outside the public web root. Do not expose or commit that directory. Student and company premium subscriptions both use Midtrans Snap.
 
+## PHP API data operations
+
+The PHP API persists student profiles and applications, company profiles and projects, and admin reviews in MySQL. Students can withdraw only submitted applications (`DELETE /api/v1/applications/{id}`); companies can delete their own projects only when they have no applications (`DELETE /api/v1/projects/{id}`). Profile, project, application, and admin operations are authenticated and role-scoped. MySQL unique constraints prevent duplicate account emails, student NIMs, normalized skills, and applications for the same project/student; writes report conflicts when a concurrent request hits one of those constraints.
+
 ## Midtrans
 
 Set `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, and `MIDTRANS_IS_PRODUCTION` in `.env`. Use both keys from the same Midtrans environment: sandbox keys with `MIDTRANS_IS_PRODUCTION=false`, or production keys with `MIDTRANS_IS_PRODUCTION=true`. The API validates the key type before creating a transaction and sets the per-transaction finish URL to `APP_URL/payment/success` (`http://localhost:3000/payment/success` by default). After checkout, the app verifies the transaction directly with Midtrans and also accepts signed notifications; either path activates premium only after server-side confirmation. Keep the server key private; if it appears in logs or is shared, rotate it in the Midtrans dashboard. For local webhook testing, expose the API port with ngrok and set Midtrans **Payment Notification URL** to `https://<ngrok>/api/v1/payments/midtrans/notification`. Update `<ngrok>` whenever ngrok gives you a different public URL. The notification endpoint verifies Midtrans signatures before activating premium.

@@ -71,8 +71,8 @@ export const RegistrationPage: React.FC<{ role: RegistrationRole }> = ({ role })
 
   const isStudent = role === "student";
   const fields: Array<{ name: keyof typeof values; label: string; type?: string; required?: boolean }> = [
-    { name: "name", label: "Your name", required: true },
-    { name: "email", label: "Email address", type: "email", required: true },
+    { name: "name", label: isStudent ? "Your name" : "Representative name", required: true },
+    { name: "email", label: isStudent ? "Email address" : "Company email address", type: "email", required: true },
     { name: "password", label: "Password (8+ characters)", type: "password", required: true },
     ...(isStudent
       ? [

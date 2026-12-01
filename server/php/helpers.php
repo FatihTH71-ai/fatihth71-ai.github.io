@@ -104,6 +104,7 @@ function get_session_user(): array {
         'isPremium' => $isPremium,
         'premiumUntil' => $premiumUntil?->format(DATE_ATOM),
     ];
+    if ($session['role'] === 'company') $user['representativeName'] = (string) $session['name'];
     if ($session['company_name']) $user['companyName'] = (string) $session['company_name'];
     if ($session['university']) $user['university'] = (string) $session['university'];
     if ($session['major']) $user['major'] = (string) $session['major'];

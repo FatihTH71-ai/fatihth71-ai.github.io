@@ -57,12 +57,25 @@ function save_project_skills(MysqliConnection $pdo, string $projectId, array $na
     $pdo->prepare('DELETE FROM project_skills WHERE project_id = ?')->execute([$projectId]);
     $normalizedNames = [];
     foreach ($names as $name) {
-        $name = mb_strtolower(trim(preg_replace('/\s+/', ' ', (string) $name) ?: ''));
+        $name = mb_strtolower(mb_substr(trim(preg_replace('/\s+/', ' ', (string) $name) ?: ''), 0, 100));
         if ($name !== '') $normalizedNames[$name] = $name;
     }
     foreach ($normalizedNames as $name) {
         $skillId = resolve_skill_id($pdo, $name);
         $pdo->prepare('INSERT INTO project_skills (project_id, skill_id) VALUES (?, ?)')->execute([$projectId, $skillId]);
+    }
+}
+
+function save_student_skills(MysqliConnection $pdo, string $userId, array $names): void {
+    $pdo->prepare('DELETE FROM student_skills WHERE user_id = ?')->execute([$userId]);
+    $normalizedNames = [];
+    foreach ($names as $name) {
+        $name = mb_strtolower(mb_substr(trim(preg_replace('/\s+/', ' ', (string) $name) ?: ''), 0, 100));
+        if ($name !== '') $normalizedNames[$name] = $name;
+    }
+    foreach ($normalizedNames as $name) {
+        $skillId = resolve_skill_id($pdo, $name);
+        $pdo->prepare('INSERT INTO student_skills (user_id, skill_id) VALUES (?, ?)')->execute([$userId, $skillId]);
     }
 }
 

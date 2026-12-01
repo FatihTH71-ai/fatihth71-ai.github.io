@@ -18,7 +18,7 @@ if (!$origin || in_array($origin, $allowedOrigins, true)) {
     header('Vary: Origin');
     header('Access-Control-Allow-Credentials: true');
 }
-header('Access-Control-Allow-Methods: GET, HEAD, POST, PATCH, OPTIONS');
+header('Access-Control-Allow-Methods: GET, HEAD, POST, PATCH, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -54,6 +54,7 @@ try {
         if ($role === 'student') require_fields($input, ['university', 'major', 'phone']);
         if ($role === 'company') require_fields($input, ['companyName', 'industry']);
         $email = strtolower(trim((string) $input['email']));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) api_error(400, 'VALIDATION_ERROR', 'Enter a valid email address.');
         $password = (string) $input['password'];
         if (strlen($password) < 8 || strlen($password) > 72) api_error(400, 'VALIDATION_ERROR', 'Password must be 8-72 characters.');
         $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
@@ -76,7 +77,12 @@ try {
             $pdo->commit();
         } catch (mysqli_sql_exception $e) {
             $pdo->rollBack();
-            if ($e->getCode() === 1062) api_error(409, 'EMAIL_IN_USE', 'An account with this email already exists.');
+            if ($e->getCode() === 1062 && str_contains($e->getMessage(), 'uq_users_email')) {
+                api_error(409, 'EMAIL_IN_USE', 'An account with this email already exists.');
+            }
+            if ($e->getCode() === 1062 && str_contains($e->getMessage(), 'uq_student_profiles_nim')) {
+                api_error(409, 'NIM_IN_USE', 'A student account with this NIM already exists.');
+            }
             throw $e;
         }
         send_action_email($email, 'Verify your InternSpace account', $config['APP_URL'] . '/verify-email?token=' . urlencode($token));
@@ -143,6 +149,7 @@ try {
             'role' => (string) $account['role'], 'isPremium' => (bool) $account['is_premium'] && $premiumUntil && $premiumUntil > new DateTimeImmutable(),
             'premiumUntil' => $premiumUntil?->format(DATE_ATOM),
         ];
+        if ($account['role'] === 'company') $user['representativeName'] = (string) $account['name'];
         foreach (['company_name' => 'companyName', 'university' => 'university', 'major' => 'major', 'phone' => 'phone', 'portfolio_url' => 'portfolioUrl'] as $key => $output) {
             if ($account[$key]) $user[$output] = (string) $account[$key];
         }
@@ -225,34 +232,30 @@ try {
         $user = get_session_user(); require_role($user, ['student']);
         $input = json_body();
         $pdo->beginTransaction();
-        $pdo->prepare("UPDATE student_profiles SET
-            university = COALESCE(?, university), major = COALESCE(?, major), nim = COALESCE(?, nim),
-            phone = COALESCE(?, phone), bio = COALESCE(?, bio), portfolio_url = COALESCE(?, portfolio_url),
-            verification_status = 'pending' WHERE user_id = ?")
-            ->execute([
-                $input['university'] ?? null, $input['major'] ?? null, $input['nim'] ?? null,
-                $input['phone'] ?? null, $input['bio'] ?? null, $input['portfolioUrl'] ?? null, $user['id'],
-            ]);
-        if (isset($input['skills']) && is_array($input['skills'])) {
-            $pdo->prepare('DELETE FROM student_skills WHERE user_id = ?')->execute([$user['id']]);
-            foreach (array_unique(array_filter(array_map(fn($v) => mb_strtolower(trim((string) $v)), $input['skills']))) as $name) {
-                $stmt = $pdo->prepare('SELECT id FROM skills WHERE normalized_name = ? LIMIT 1');
-                $stmt->execute([$name]);
-                $skill = $stmt->fetch();
-                if (!$skill) {
-                    $skillId = uuid_v4();
-                    try {
-                        $pdo->prepare('INSERT INTO skills (id, name, normalized_name) VALUES (?, ?, ?)')->execute([$skillId, $name, $name]);
-                    } catch (mysqli_sql_exception) {
-                        $stmt = $pdo->prepare('SELECT id FROM skills WHERE normalized_name = ? LIMIT 1');
-                        $stmt->execute([$name]); $skill = $stmt->fetch();
-                        $skillId = $skill['id'];
-                    }
-                } else $skillId = $skill['id'];
-                $pdo->prepare('INSERT INTO student_skills (user_id, skill_id) VALUES (?, ?)')->execute([$user['id'], $skillId]);
+        try {
+            $pdo->prepare("UPDATE student_profiles SET
+                university = COALESCE(?, university), major = COALESCE(?, major), nim = COALESCE(?, nim),
+                phone = COALESCE(?, phone), bio = COALESCE(?, bio), portfolio_url = COALESCE(?, portfolio_url),
+                verification_status = 'pending' WHERE user_id = ?")
+                ->execute([
+                    $input['university'] ?? null, $input['major'] ?? null, $input['nim'] ?? null,
+                    $input['phone'] ?? null, $input['bio'] ?? null, $input['portfolioUrl'] ?? null, $user['id'],
+                ]);
+            if (isset($input['skills'])) {
+                if (!is_array($input['skills'])) api_error(400, 'VALIDATION_ERROR', 'Skills must be an array.');
+                save_student_skills($pdo, $user['id'], $input['skills']);
             }
+            $pdo->commit();
+        } catch (mysqli_sql_exception $e) {
+            $pdo->rollBack();
+            if ($e->getCode() === 1062 && str_contains($e->getMessage(), 'uq_student_profiles_nim')) {
+                api_error(409, 'NIM_IN_USE', 'A student account with this NIM already exists.');
+            }
+            throw $e;
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
         }
-        $pdo->commit();
         json_response(['message' => 'Student profile updated.']);
     }
 
@@ -333,12 +336,18 @@ try {
         }
         $input = json_body();
         require_fields($input, ['title', 'category', 'description', 'durationWeeks', 'location', 'skillsRequired']);
+        if (!is_array($input['skillsRequired'])) api_error(400, 'VALIDATION_ERROR', 'Required skills must be an array.');
         $id = uuid_v4();
         $pdo->beginTransaction();
-        $pdo->prepare("INSERT INTO projects (id, company_id, title, category, description, duration_weeks, location, stipend) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            ->execute([$id, $user['id'], trim_text($input['title']), trim_text($input['category']), trim_text($input['description']), (int) $input['durationWeeks'], trim_text($input['location']), trim_text($input['stipend'] ?? '')]);
-        save_project_skills($pdo, $id, $input['skillsRequired']);
-        $pdo->commit();
+        try {
+            $pdo->prepare("INSERT INTO projects (id, company_id, title, category, description, duration_weeks, location, stipend) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute([$id, $user['id'], trim_text($input['title']), trim_text($input['category']), trim_text($input['description']), (int) $input['durationWeeks'], trim_text($input['location']), trim_text($input['stipend'] ?? '')]);
+            save_project_skills($pdo, $id, $input['skillsRequired']);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
         $stmt = $pdo->prepare("SELECT p.id, p.company_id, p.title, p.category, p.description, p.duration_weeks, p.location, p.stipend, p.is_featured, p.status, p.created_at, cp.company_name, cp.logo_file_id FROM projects p JOIN company_profiles cp ON cp.user_id = p.company_id WHERE p.id = ? LIMIT 1");
         $stmt->execute([$id]); $project = map_project($stmt->fetch()); $project['skillsRequired'] = project_skills($pdo, $id);
         json_response(['project' => $project], 201);
@@ -366,16 +375,45 @@ try {
     if (preg_match('#^/projects/([0-9a-f-]+)$#i', $route, $match) && $method === 'PATCH') {
         $user = get_session_user(); require_role($user, ['company']);
         $input = json_body();
+        require_fields($input, ['title', 'category', 'description', 'durationWeeks', 'location', 'skillsRequired']);
+        if (!is_array($input['skillsRequired'])) api_error(400, 'VALIDATION_ERROR', 'Required skills must be an array.');
         $stmt = $pdo->prepare("SELECT id FROM projects WHERE id = ? AND company_id = ? LIMIT 1");
         $stmt->execute([$match[1], $user['id']]);
         if (!$stmt->fetch()) api_error(404, 'PROJECT_NOT_FOUND', 'Project not found.');
-        $pdo->prepare("UPDATE projects SET title = ?, category = ?, description = ?, duration_weeks = ?, location = ?, stipend = ?, status = 'pending' WHERE id = ? AND company_id = ?")
-            ->execute([trim_text($input['title']), trim_text($input['category']), trim_text($input['description']), (int) $input['durationWeeks'], trim_text($input['location']), trim_text($input['stipend'] ?? ''), $match[1], $user['id']]);
-        save_project_skills($pdo, $match[1], $input['skillsRequired']);
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("UPDATE projects SET title = ?, category = ?, description = ?, duration_weeks = ?, location = ?, stipend = ?, status = 'pending' WHERE id = ? AND company_id = ?")
+                ->execute([trim_text($input['title']), trim_text($input['category']), trim_text($input['description']), (int) $input['durationWeeks'], trim_text($input['location']), trim_text($input['stipend'] ?? ''), $match[1], $user['id']]);
+            save_project_skills($pdo, $match[1], $input['skillsRequired']);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
         $stmt = $pdo->prepare("SELECT p.id, p.company_id, p.title, p.category, p.description, p.duration_weeks, p.location, p.stipend, p.is_featured, p.status, p.created_at, cp.company_name, cp.logo_file_id FROM projects p JOIN company_profiles cp ON cp.user_id = p.company_id WHERE p.id = ? LIMIT 1");
         $stmt->execute([$match[1]]);
         $project = map_project($stmt->fetch()); $project['skillsRequired'] = project_skills($pdo, $match[1]);
         json_response(['project' => $project]);
+    }
+
+    if (preg_match('#^/projects/([0-9a-f-]+)$#i', $route, $match) && $method === 'DELETE') {
+        $user = get_session_user(); require_role($user, ['company']);
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare('SELECT id FROM projects WHERE id = ? AND company_id = ? FOR UPDATE');
+        $stmt->execute([$match[1], $user['id']]);
+        if (!$stmt->fetch()) {
+            $pdo->rollBack();
+            api_error(404, 'PROJECT_NOT_FOUND', 'Project not found.');
+        }
+        $stmt = $pdo->prepare('SELECT id FROM applications WHERE project_id = ? LIMIT 1');
+        $stmt->execute([$match[1]]);
+        if ($stmt->fetch()) {
+            $pdo->rollBack();
+            api_error(409, 'PROJECT_HAS_APPLICATIONS', 'A project with applications cannot be deleted.');
+        }
+        $pdo->prepare('DELETE FROM projects WHERE id = ? AND company_id = ?')->execute([$match[1], $user['id']]);
+        $pdo->commit();
+        json_response(null, 204);
     }
 
     if (preg_match('#^/projects/([0-9a-f-]+)/match$#i', $route, $match) && $method === 'GET') {
@@ -400,20 +438,40 @@ try {
         $pdo->beginTransaction();
         $stmt = $pdo->prepare("SELECT id, is_premium, premium_until, status, email_verified_at FROM users WHERE id = ? FOR UPDATE");
         $stmt->execute([$user['id']]); $student = $stmt->fetch();
-        if (!$student || $student['status'] !== 'active' || !$student['email_verified_at']) api_error(403, 'ACCOUNT_UNAVAILABLE', 'An active verified account is required.');
-        $stmt = $pdo->prepare("SELECT id FROM projects WHERE id = ? AND status = 'approved' LIMIT 1");
-        $stmt->execute([$input['projectId']]); if (!$stmt->fetch()) api_error(404, 'PROJECT_NOT_FOUND', 'This project is not available.');
+        if (!$student || $student['status'] !== 'active' || !$student['email_verified_at']) {
+            $pdo->rollBack();
+            api_error(403, 'ACCOUNT_UNAVAILABLE', 'An active verified account is required.');
+        }
+        $stmt = $pdo->prepare("SELECT id FROM projects WHERE id = ? AND status = 'approved' FOR UPDATE");
+        $stmt->execute([$input['projectId']]);
+        if (!$stmt->fetch()) {
+            $pdo->rollBack();
+            api_error(404, 'PROJECT_NOT_FOUND', 'This project is not available.');
+        }
         $stmt = $pdo->prepare('SELECT id FROM applications WHERE project_id = ? AND student_id = ? LIMIT 1');
-        $stmt->execute([$input['projectId'], $user['id']]); if ($stmt->fetch()) api_error(409, 'APPLICATION_EXISTS', 'You have already applied to this project.');
+        $stmt->execute([$input['projectId'], $user['id']]);
+        if ($stmt->fetch()) {
+            $pdo->rollBack();
+            api_error(409, 'APPLICATION_EXISTS', 'You have already applied to this project.');
+        }
         $premiumUntil = $student['premium_until'] ? new DateTimeImmutable($student['premium_until']) : null;
         $isPremium = (bool) $student['is_premium'] && $premiumUntil && $premiumUntil > new DateTimeImmutable();
         if (!$isPremium) {
             $stmt = $pdo->prepare("SELECT COUNT(*) AS count FROM applications WHERE student_id = ? AND status IN ('submitted', 'reviewing', 'accepted')");
             $stmt->execute([$user['id']]); $count = (int) $stmt->fetch()['count'];
-            if ($count >= 3) api_error(409, 'FREE_APPLICATION_LIMIT', 'Free accounts can have up to three active applications.');
+            if ($count >= 3) {
+                $pdo->rollBack();
+                api_error(409, 'FREE_APPLICATION_LIMIT', 'Free accounts can have up to three active applications.');
+            }
         }
-        $pdo->prepare("INSERT INTO applications (id, project_id, student_id, semester, motivation, experience, portfolio_url, linkedin_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            ->execute([$id, $input['projectId'], $user['id'], trim_text($input['semester']), trim_text($input['motivation']), trim_text($input['relevantExperience']), $input['portfolioUrl'] ?: null, $input['linkedinUrl'] ?: null]);
+        try {
+            $pdo->prepare("INSERT INTO applications (id, project_id, student_id, semester, motivation, experience, portfolio_url, linkedin_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute([$id, $input['projectId'], $user['id'], trim_text($input['semester']), trim_text($input['motivation']), trim_text($input['relevantExperience']), $input['portfolioUrl'] ?: null, $input['linkedinUrl'] ?: null]);
+        } catch (mysqli_sql_exception $e) {
+            $pdo->rollBack();
+            if ($e->getCode() === 1062) api_error(409, 'APPLICATION_EXISTS', 'You have already applied to this project.');
+            throw $e;
+        }
         $pdo->commit();
         $application = application_by_id($pdo, $id);
         json_response(['application' => $application], 201);
@@ -424,6 +482,14 @@ try {
         $stmt = $pdo->prepare(application_select() . " WHERE a.student_id = ? ORDER BY a.created_at DESC");
         $stmt->execute([$user['id']]); $applications = array_map(fn($r) => map_application($pdo, $r), $stmt->fetchAll());
         json_response(['applications' => $applications]);
+    }
+
+    if (preg_match('#^/applications/([0-9a-f-]+)$#i', $route, $match) && $method === 'DELETE') {
+        $user = get_session_user(); require_role($user, ['student']);
+        $stmt = $pdo->prepare("DELETE FROM applications WHERE id = ? AND student_id = ? AND status = 'submitted'");
+        $stmt->execute([$match[1], $user['id']]);
+        if (!$stmt->rowCount()) api_error(409, 'APPLICATION_NOT_WITHDRAWABLE', 'Only submitted applications can be withdrawn.');
+        json_response(null, 204);
     }
 
     if ($route === '/applications/company' && $method === 'GET') {
@@ -661,6 +727,7 @@ try {
         $input = json_body();
         require_fields($input, ['name', 'email', 'university']);
         $email = strtolower(trim((string) $input['email']));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) api_error(400, 'VALIDATION_ERROR', 'Enter a valid email address.');
         $id = uuid_v4(); $token = random_token();
         $pdo->beginTransaction();
         try {
@@ -673,7 +740,9 @@ try {
             $pdo->commit();
         } catch (mysqli_sql_exception $e) {
             $pdo->rollBack();
-            if ($e->getCode() === 1062) api_error(409, 'EMAIL_IN_USE', 'An account with this email already exists.');
+            if ($e->getCode() === 1062 && str_contains($e->getMessage(), 'uq_users_email')) {
+                api_error(409, 'EMAIL_IN_USE', 'An account with this email already exists.');
+            }
             throw $e;
         }
         send_action_email($email, 'You are invited to InternSpace — verify your account and set a password',
