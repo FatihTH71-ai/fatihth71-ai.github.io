@@ -6,12 +6,12 @@ import {
   Download,
   CheckCircle2,
   Clock,
-  MessageSquare,
   FileText,
   ShieldCheck,
   Send,
-  ArrowRight,
   ArrowLeft,
+  CalendarDays,
+  ExternalLink,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { useApp } from "../../context/AppContext";
@@ -34,8 +34,6 @@ export const CompanyHiredWorkspace: React.FC<
     setSelectedApplicationId,
     submitRating,
     setCurrentView,
-    setIsChatOpen,
-    setActiveChatRecipient,
   } = useApp();
 
   const isId = language === "id";
@@ -64,8 +62,9 @@ export const CompanyHiredWorkspace: React.FC<
     accepted: isId ? "Diterima" : "Accepted",
     rejected: isId ? "Ditolak" : "Rejected",
     completed: isId ? "Selesai" : "Completed",
-    contact: isId ? "Hubungi Perusahaan" : "Contact Company",
-    review: isId ? "Beri Penilaian" : "Give Evaluation",
+    contact: isId ? "Jadwalkan Interview" : "Schedule Interview",
+    review: isId ? "Review Portofolio" : "Review Portfolio",
+    noPortfolio: isId ? "Portofolio belum tersedia" : "No portfolio available",
     saveRating: isId ? "Simpan Penilaian" : "Save Evaluation",
     quality: isId ? "Kualitas Hasil Kerja" : "Work Quality",
     communication: isId ? "Komunikasi" : "Communication",
@@ -221,31 +220,21 @@ export const CompanyHiredWorkspace: React.FC<
     setViewMode("certificate");
   };
 
-  const openChat = () => {
-    if (!app) return;
-
-    const recipientName =
-      userRole === "company" ? app.studentName : app.companyName;
-
-    const recipientId =
-      userRole === "company"
-        ? app.studentId
-        : app.companyId || `company-${app.companyName}`;
-
-    setActiveChatRecipient({
-      id: recipientId,
-      name: recipientName,
-      email:
-        userRole === "company" ? app.studentEmail : "",
-      role: userRole === "company" ? "student" : "company",
-    });
-
-    setIsChatOpen(true);
-  };
-
   const printCertificate = () => {
     window.print();
   };
+
+  const portfolioHref = (() => {
+    if (!app?.portfolioUrl) return null;
+    try {
+      const url = new URL(app.portfolioUrl);
+      return url.protocol === "https:" || url.protocol === "http:"
+        ? url.href
+        : null;
+    } catch {
+      return null;
+    }
+  })();
 
   if (!currentUser || visibleApplications.length === 0 || !app) {
     return (
@@ -436,23 +425,35 @@ export const CompanyHiredWorkspace: React.FC<
               <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-100 pt-5">
                 <button
                   type="button"
-                  onClick={openChat}
+                  onClick={() => setCurrentView("company_interview")}
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  <MessageSquare size={16} />
+                  <CalendarDays size={16} />
                   {t.contact}
                 </button>
 
                 {userRole === "company" && (
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("rating")}
-                    className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-800"
-                  >
-                    <Star size={16} />
-                    {t.review}
-                    <ArrowRight size={16} />
-                  </button>
+                  portfolioHref ? (
+                    <a
+                      href={portfolioHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-800"
+                    >
+                      <ExternalLink size={16} />
+                      {t.review}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      title={t.noPortfolio}
+                      className="inline-flex cursor-not-allowed items-center gap-2 rounded-xl bg-slate-200 px-4 py-3 text-sm font-semibold text-slate-500"
+                    >
+                      <ExternalLink size={16} />
+                      {t.review}
+                    </button>
+                  )
                 )}
               </div>
             </div>

@@ -44,6 +44,7 @@ import { PaymentCheckoutPage } from "./components/premium/PaymentCheckoutPage";
 // COMPANY
 import CompanyDashboard from "./components/company/CompanyDashboard";
 import { CompanyHiredWorkspace } from "./components/company/CompanyHiredWorkspace";
+import { InterviewPage } from "./components/company/InterviewPage";
 
 // ADMIN
 import { AdminDashboard } from "./components/admin/AdminDashboard";
@@ -82,6 +83,7 @@ const STUDENT_VIEWS = [
 
 const COMPANY_VIEWS = [
   "company_dashboard",
+  "company_interview",
   "candidate_profile",
   "rating_feedback",
   "certificate",
@@ -287,6 +289,9 @@ const AppContent: React.FC = () => {
         return (
           <CompanyHiredWorkspace initialViewMode="profile" />
         );
+
+      case "company_interview":
+        return <InterviewPage />;
 
       case "certificate":
         return (

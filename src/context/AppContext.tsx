@@ -263,6 +263,7 @@ const VIEW_PATHS: Record<string, string> = {
   project_applied: "/student/project-applied",
   company_dashboard: "/company/dashboard",
   candidate_profile: "/company/candidates",
+  company_interview: "/company/interview",
   certificate: "/company/certificate",
   rating_feedback: "/company/rating",
   premium: "/premium",
